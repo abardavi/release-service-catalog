@@ -8,28 +8,65 @@ metadata:
     tekton.dev/tags: release
 spec:
   description: |-
-    Internal task used as an initial setup for the push-to-cspv2 pipeline: it
-    downloads a small public OCI artifact from Quay with oras and verifies the
-    downloaded file's checksum matches the digest declared in the artifact's manifest.
-    This does not implement any CSPv2-specific logic; it's a basic starting point for
-    future development.
+    Internal task for CSPv2 signing and push. Currently, it restores the fetched
+    Trusted Artifact and checks that README.md exists and every file listed in
+    SHA256SUM is present.
   params:
-    - name: artifactRef
+    - name: sourceDataArtifact
       type: string
-      description: The OCI artifact reference to download with oras, used as a test fixture
-      default: quay.io/podman/hello:latest
+      description: Trusted Artifact produced by fetch-cspv2-artifacts
+    - name: orasOptions
+      type: string
+      default: ""
+      description: oras options to pass to Trusted Artifacts calls
+    - name: taskGitUrl
+      type: string
+      description: The repository URL used to resolve the use-trusted-artifact StepAction
+    - name: taskGitRevision
+      type: string
+      description: The repository revision used to resolve the use-trusted-artifact StepAction
   results:
     - name: result
-      description: Success if the task succeeds, the error otherwise
-    - name: expectedChecksum
-      description: sha256 checksum declared in the artifact's manifest
-    - name: actualChecksum
-      description: sha256 checksum of the downloaded file
+      description: Success when all required release files are present
+  volumes:
+    - name: workdir
+      emptyDir: {}
+    - name: trusted-ca
+      configMap:
+        name: trusted-ca
+        items:
+          - key: ca-bundle.crt
+            path: ca-bundle.crt
+        optional: true
+  stepTemplate:
+    volumeMounts:
+      - mountPath: /var/workdir
+        name: workdir
+      - mountPath: /mnt/trusted-ca
+        name: trusted-ca
+        readOnly: true
+    securityContext:
+      runAsUser: 1001
   steps:
-    - name: fetch-and-verify
+    - name: use-trusted-artifact
+      ref:
+        resolver: git
+        params:
+          - name: url
+            value: $(params.taskGitUrl)
+          - name: revision
+            value: $(params.taskGitRevision)
+          - name: pathInRepo
+            value: stepactions/use-trusted-artifact/use-trusted-artifact.yaml
+      params:
+        - name: workDir
+          value: /var/workdir/release
+        - name: sourceDataArtifact
+          value: $(params.sourceDataArtifact)
+        - name: orasOptions
+          value: $(params.orasOptions)
+    - name: check-release-files
       image: quay.io/konflux-ci/release-service-utils@sha256:17925cd6c631c3828966457099f117c894eb01983b8639920bf82b1a5e1841d0
-      securityContext:
-        runAsUser: 1001
       computeResources:
         limits:
           memory: 256Mi
@@ -37,41 +74,27 @@ spec:
           memory: 256Mi
           cpu: 50m
       env:
-        - name: ARTIFACT_REF
-          value: $(params.artifactRef)
         - name: RESULT_RESULT
           value: $(results.result.path)
-        - name: RESULT_EXPECTED_CHECKSUM
-          value: $(results.expectedChecksum.path)
-        - name: RESULT_ACTUAL_CHECKSUM
-          value: $(results.actualChecksum.path)
       script: |
         #!/usr/bin/env bash
         set -eo pipefail
 
-        WORK_DIR=$(mktemp -d)
-        trap 'rm -rf "${WORK_DIR}"' EXIT
-
-        echo "Fetching manifest for ${ARTIFACT_REF}..."
-        manifest=$(oras manifest fetch --platform linux/amd64 "${ARTIFACT_REF}")
-        expected_checksum=$(jq -r '.layers[0].digest' <<< "${manifest}")
-        expected_checksum="${expected_checksum#sha256:}"
-
-        downloaded_file="${WORK_DIR}/layer.tar.gz"
-        echo "Fetching blob sha256:${expected_checksum} from ${ARTIFACT_REF}..."
-        oras blob fetch --output "${downloaded_file}" "${ARTIFACT_REF}@sha256:${expected_checksum}"
-
-        actual_checksum=$(sha256sum "${downloaded_file}" | awk '{print $1}')
-
-        echo "Expected checksum (from manifest): ${expected_checksum}"
-        echo "Actual checksum (downloaded file): ${actual_checksum}"
-
-        echo -n "${expected_checksum}" > "${RESULT_EXPECTED_CHECKSUM}"
-        echo -n "${actual_checksum}" > "${RESULT_ACTUAL_CHECKSUM}"
-
-        if [ "${expected_checksum}" = "${actual_checksum}" ]; then
-          echo -n "Success" > "${RESULT_RESULT}"
-        else
-          echo "Checksum mismatch between manifest and downloaded file"
-          echo -n "Failed" > "${RESULT_RESULT}"
+        ARTIFACT_DIR="/var/workdir/release"
+        SHA256SUM_FILE="${ARTIFACT_DIR}/SHA256SUM"
+        README_FILE="${ARTIFACT_DIR}/README.md"
+        if [ ! -f "${SHA256SUM_FILE}" ]; then
+          echo "SHA256SUM not found: ${SHA256SUM_FILE}"
+          exit 1
         fi
+        if [ ! -f "${README_FILE}" ]; then
+          echo "README.md not found: ${README_FILE}"
+          exit 1
+        fi
+        while read -r expected_digest expected_path; do
+          if [ -n "${expected_path}" ] && [ ! -f "${ARTIFACT_DIR}/${expected_path}" ]; then
+            echo "File listed in SHA256SUM not found: ${ARTIFACT_DIR}/${expected_path}"
+            exit 1
+          fi
+        done < "${SHA256SUM_FILE}"
+        echo -n "Success" > "${RESULT_RESULT}"

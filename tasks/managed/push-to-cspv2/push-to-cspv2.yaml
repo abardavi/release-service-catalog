@@ -8,8 +8,8 @@ metadata:
     tekton.dev/tags: release
 spec:
   description: |-
-    Tekton task that creates an InternalRequest to run an initial setup for
-    push-to-cspv2: downloading a test OCI artifact from Quay and verifying its checksum.
+    Task that creates an InternalRequest for the CSPv2 signing and push workflow.
+    Currently, it checks that the required files are present in the Trusted Artifact.
   params:
     - name: pipelineRunUid
       type: string
@@ -20,17 +20,20 @@ spec:
     - name: taskGitRevision
       type: string
       description: The revision in the taskGitUrl repo to be used
+    - name: sourceDataArtifact
+      type: string
+      description: Trusted Artifact produced by fetch-cspv2-artifacts
+    - name: orasOptions
+      type: string
+      default: ""
+      description: oras options to pass to Trusted Artifacts calls
     - name: requestTimeout
       type: string
       default: "1800"
       description: InternalRequest timeout
   results:
     - name: pushResult
-      description: Result of the operation (pass/fail)
-    - name: expectedChecksum
-      description: sha256 checksum declared in the artifact's manifest
-    - name: actualChecksum
-      description: sha256 checksum of the downloaded file
+      description: Success when all required release files are present
   stepTemplate:
     securityContext:
       runAsUser: 1001
@@ -57,6 +60,8 @@ spec:
         internal-request --pipeline "push-to-cspv2" \
             -p taskGitUrl="$(params.taskGitUrl)" \
             -p taskGitRevision="$(params.taskGitRevision)" \
+            -p sourceDataArtifact="$(params.sourceDataArtifact)" \
+            -p orasOptions="$(params.orasOptions)" \
             -l ${TASK_LABEL}="${TASK_ID}" \
             -l ${PIPELINERUN_LABEL}="$(params.pipelineRunUid)" \
             -t "$(params.requestTimeout)" \
@@ -72,11 +77,5 @@ spec:
 
         results=$(kubectl get internalrequest "${internalRequest}" -o=jsonpath='{.status.results}')
         pushResult=$(echo "${results}" | jq -r '.result')
-        expectedChecksum=$(echo "${results}" | jq -r '.expectedChecksum')
-        actualChecksum=$(echo "${results}" | jq -r '.actualChecksum')
         echo "Push result: ${pushResult}"
-        echo "Expected checksum: ${expectedChecksum}"
-        echo "Actual checksum:   ${actualChecksum}"
         echo -n "${pushResult}" > "$(results.pushResult.path)"
-        echo -n "${expectedChecksum}" > "$(results.expectedChecksum.path)"
-        echo -n "${actualChecksum}" > "$(results.actualChecksum.path)"

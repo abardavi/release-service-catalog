@@ -2,9 +2,12 @@
 ## Setup
 ### Dependencies
 * GitHub repo: https://github.com/hacbs-release-tests/e2e-base
-  * Requires a `push-to-cspv2-base` branch containing a Dockerfile (content is not
-    otherwise exercised by this test, since the pipeline doesn't yet act on the
-    snapshot's artifacts).
+  * Requires a `push-to-cspv2-base` branch containing an `artifacts.lock.yaml` file
+    that declares the small, checksum-pinned generic fixture downloaded during the build.
+    The component uses `maven-zip-build-oci-ta` to package the prefetched file as a ZIP
+    inside a flat OCI artifact.
+* `oras` and `unzip` installed on the integration-test runner, with access to the
+  Trusted Artifact registry.
 * GitHub personal access token (classic) for above repo with **admin:repo_hook**,
   **delete_repo**, **repo** scopes.
 * The password to the vault files. (Contact a member of the Release team should you
@@ -30,8 +33,11 @@
   requires internal services, the tenant and managed namespaces should remain as-is.
 #### [test.sh](test.sh)
 - Verifies the Release reached `Released=True` and that the `push-to-cspv2` TaskRun ran
-  exactly once, succeeded, reported `pushResult=Success`, and that its `expectedChecksum`
-  and `actualChecksum` results match.
+  exactly once, succeeded, and reported `pushResult=Success`.
+- Verifies the `fetch-cspv2-artifacts` TaskRun ran exactly once, succeeded, and returned
+  a Trusted Artifact reference.
+- Retrieves that Trusted Artifact directly, checks each `SHA256SUM` entry against its
+  file, and checks the fixture content inside a ZIP.
 
 ### Secrets
 - Secrets needed for testing are stored in ansible vault files:
@@ -51,9 +57,9 @@ Use `--skip-cleanup` to examine resources after the test ends.
 
 ### Scope
 
-This is an initial setup for the `push-to-cspv2` pipeline, not yet implementing any
-CSPv2-specific logic. It's a basic starting point for future development: an internal
-task downloads a small public OCI artifact from Quay with `oras` and verifies the
-downloaded file's checksum against the digest declared in the artifact's manifest.
-CSPv2-specific fetch/sign/push and metadata update logic will replace this in follow-up
-pipeline and test changes.
+The `push-to-cspv2` pipeline is intended to download the Snapshot's OCI artifacts,
+calculate their SHA256 checksums, fetch the provenance-and-verification README, sign
+`SHA256SUM`, and push the resulting package to CSPv2. Currently, the pipeline fetches
+and prepares the files, while the push task checks that `README.md` and every file listed
+in `SHA256SUM` are present. The integration test retrieves the Trusted Artifact and
+checks the checksums and fixture content directly.

@@ -8,8 +8,8 @@ metadata:
     tekton.dev/tags: release
 spec:
   description: |-
-    Tekton Pipeline used as an initial setup for push-to-cspv2: downloads a test
-    OCI artifact from Quay and verifies its checksum against the artifact's manifest.
+    Internal pipeline for the CSPv2 signing and push workflow. Currently, it checks
+    that README.md exists and every file listed in SHA256SUM is present in the Trusted Artifact.
   params:
     - name: taskGitUrl
       description: The url to the git repo where the release-service-catalog tasks to be used are stored
@@ -18,6 +18,13 @@ spec:
     - name: taskGitRevision
       description: The revision in the taskGitUrl repo to be used
       type: string
+    - name: sourceDataArtifact
+      description: Trusted Artifact produced by fetch-cspv2-artifacts
+      type: string
+    - name: orasOptions
+      description: oras options to pass to Trusted Artifacts calls
+      type: string
+      default: ""
   tasks:
     - name: push-to-cspv2-task
       timeout: "10m0s"
@@ -30,11 +37,15 @@ spec:
             value: $(params.taskGitRevision)
           - name: pathInRepo
             value: tasks/internal/push-to-cspv2-task/push-to-cspv2-task.yaml
-      params: []
+      params:
+        - name: sourceDataArtifact
+          value: $(params.sourceDataArtifact)
+        - name: orasOptions
+          value: $(params.orasOptions)
+        - name: taskGitUrl
+          value: $(params.taskGitUrl)
+        - name: taskGitRevision
+          value: $(params.taskGitRevision)
   results:
     - name: result
       value: $(tasks.push-to-cspv2-task.results.result)
-    - name: expectedChecksum
-      value: $(tasks.push-to-cspv2-task.results.expectedChecksum)
-    - name: actualChecksum
-      value: $(tasks.push-to-cspv2-task.results.actualChecksum)
