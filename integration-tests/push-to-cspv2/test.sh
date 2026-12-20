@@ -2,11 +2,32 @@
 #
 # --- Global Script Variables (Defaults) ---
 CLEANUP="true"
+# This suite releases a manually-created Snapshot and does not build Components.
+PTSV_COMPONENTS=""
+
+post_create_kubernetes_resources() {
+    local release_name="${snapshot_name}-release"
+    local release_file="${tmpDir}/${release_name}.yaml"
+
+    envsubst '$snapshot_name $tenant_namespace $release_plan_name $originating_tool $uuid' \
+        < "${SUITE_DIR}/resources/tenant/release.yaml" > "${release_file}"
+
+    kubectl apply -f "${release_file}" -n "${tenant_namespace}"
+    echo "✅ Created Release ${release_name} for pinned Quay artifact Snapshot"
+}
+
+wait_for_releases() {
+    export RELEASE_NAME="${snapshot_name}-release"
+    export RELEASE_NAMESPACE="${tenant_namespace}"
+    export RELEASE_NAMES="${RELEASE_NAME}"
+
+    "${SUITE_DIR}/../scripts/wait-for-release.sh"
+}
 
 verify_cspv2_trusted_artifact() (
     local pipelinerun_name="$1"
     local namespace="$2"
-    local artifact_dir checksum_file zip_file fixture_content failures=0
+    local artifact_dir checksum_file artifact_file failures=0
 
     artifact_dir=$(mktemp -d)
     trap 'rm -rf "${artifact_dir}"' EXIT
@@ -35,13 +56,18 @@ verify_cspv2_trusted_artifact() (
         failures=$((failures+1))
     fi
 
-    zip_file=$(find "${artifact_dir}/artifacts" -type f -name '*.zip' -print -quit 2>/dev/null || true)
-    if [ -n "${zip_file}" ] && fixture_content=$(unzip -p "${zip_file}" \
-        "maven-repository/cspv2-fetch-fixture.txt" 2>/dev/null) && \
-        [ "${fixture_content}" = "CSPv2 fetch integration fixture v1" ]; then
-        echo "✅ fixture content inside the Trusted Artifact ZIP is correct"
+    artifact_file="${artifact_dir}/artifacts/${expected_artifact_filename}"
+    if [ -s "${artifact_file}" ]; then
+        echo "✅ ${expected_artifact_filename} is present"
     else
-        echo "🔴 Trusted Artifact has no ZIP with the expected fixture content"
+        echo "🔴 Trusted Artifact is missing ${expected_artifact_filename}"
+        failures=$((failures+1))
+    fi
+
+    if grep -Fqx "${expected_artifact_sha256}  artifacts/${expected_artifact_filename}" "${checksum_file}"; then
+        echo "✅ SHA256SUM contains the pinned artifact digest"
+    else
+        echo "🔴 SHA256SUM does not contain the expected digest for ${expected_artifact_filename}"
         failures=$((failures+1))
     fi
 

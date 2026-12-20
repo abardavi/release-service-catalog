@@ -1,0 +1,14 @@
+---
+apiVersion: appstudio.redhat.com/v1alpha1
+kind: Release
+metadata:
+  name: ${snapshot_name}-release
+  namespace: ${tenant_namespace}
+  labels:
+    release.appstudio.openshift.io/automated: "false"
+    release.appstudio.openshift.io/author: "release-service-e2e"
+    originating-tool: "${originating_tool}"
+    test-run-uuid: "${uuid}"
+spec:
+  snapshot: ${snapshot_name}
+  releasePlan: ${release_plan_name}

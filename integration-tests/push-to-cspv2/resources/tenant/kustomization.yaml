@@ -5,7 +5,7 @@ kind: Kustomization
 namespace: ${tenant_namespace}
 resources:
   - application.yaml
-  - component.yaml
   - sa-rolebinding.yaml
   - rp.yaml
+  - snapshot.yaml
   - secrets/tenant-secrets.yaml
