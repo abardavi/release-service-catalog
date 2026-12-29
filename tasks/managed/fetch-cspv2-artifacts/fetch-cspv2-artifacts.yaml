@@ -111,7 +111,7 @@ spec:
         - name: sourceDataArtifact
           value: $(params.sourceDataArtifact)
     - name: fetch-cspv2-artifacts
-      image: quay.io/konflux-ci/release-service-utils@sha256:17925cd6c631c3828966457099f117c894eb01983b8639920bf82b1a5e1841d0
+      image: quay.io/abardavi/release-service-utils@sha256:d555d9878e581f45535e6a2eb7a7e3412455f5fa111fc8648a1632b574a728a7
       computeResources:
         limits:
           memory: 1Gi
