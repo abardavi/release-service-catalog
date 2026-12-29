@@ -21,6 +21,8 @@ spec:
         - name: pathInRepo
           value: pipelines/managed/push-to-cspv2/push-to-cspv2.yaml
       resolver: git
+      # LOCAL KIND TEST ONLY: remove this override before pushing; use the pipeline default.
+      ociStorage: ${ta_oci_storage}
     serviceAccountName: ${managed_sa_name}
     timeouts:
       pipeline: 1h0m0s
