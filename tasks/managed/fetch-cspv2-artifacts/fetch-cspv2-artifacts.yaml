@@ -123,7 +123,7 @@ spec:
           value: $(params.dataDir)
         - name: PARAM_SNAPSHOT_PATH
           value: $(params.snapshotPath)
-      command: ["python3", "-m", "fetch_cspv2_artifacts"]
+      command: ["python3", "-m", "release_service_utils.tasks.managed.fetch_cspv2_artifacts"]
     - name: create-trusted-artifact
       computeResources:
         limits:
