@@ -67,7 +67,7 @@ spec:
           value: $(params.orasOptions)
     - name: check-release-files
       image: >-
-        quay.io/redhat-user-workloads-stage/konflux-release-service-tenant/release-service-utils:on-pr-c9fefd8578d3e4110ac0f2cfed7e61abaa2f7962
+        quay.io/abardavi/release-service-utils@sha256:c21f61326ac453d14fb03a56d741375eae8689b58a420e24ec4c8755d9dfa450
       computeResources:
         limits:
           memory: 256Mi
