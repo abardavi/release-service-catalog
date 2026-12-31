@@ -7,11 +7,13 @@ from pathlib import Path
 
 
 def main() -> int:
-    """Validate task inputs and write successful InternalRequest results."""
+    """Validate task inputs and write a successful InternalRequest result."""
     expected_inputs = {
         "PARAM_PIPELINERUN_UID": "test-pipeline-run-uid",
         "PARAM_TASK_GIT_URL": "https://example.invalid/catalog.git",
         "PARAM_TASK_GIT_REVISION": "test-revision",
+        "PARAM_SOURCE_DATA_ARTIFACT": "quay.io/test/artifact@sha256:abc",
+        "PARAM_ORAS_OPTIONS": "--registry-config /tmp/auth.json",
         "PARAM_REQUEST_TIMEOUT": "600",
     }
     for name, expected in expected_inputs.items():
@@ -23,14 +25,6 @@ def main() -> int:
         raise SystemExit("PARAM_TASKRUN_UID must be set")
 
     Path(os.environ["RESULT_PUSH_RESULT"]).write_text("Success", encoding="utf-8")
-    Path(os.environ["RESULT_EXPECTED_CHECKSUM"]).write_text(
-        "test-expected-checksum",
-        encoding="utf-8",
-    )
-    Path(os.environ["RESULT_ACTUAL_CHECKSUM"]).write_text(
-        "test-actual-checksum",
-        encoding="utf-8",
-    )
     return 0
 
 

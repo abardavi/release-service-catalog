@@ -66,7 +66,8 @@ spec:
         - name: orasOptions
           value: $(params.orasOptions)
     - name: check-release-files
-      image: quay.io/konflux-ci/release-service-utils@sha256:17925cd6c631c3828966457099f117c894eb01983b8639920bf82b1a5e1841d0
+      image: >-
+        quay.io/redhat-user-workloads-stage/konflux-release-service-tenant/release-service-utils:on-pr-c9fefd8578d3e4110ac0f2cfed7e61abaa2f7962
       computeResources:
         limits:
           memory: 256Mi
@@ -74,27 +75,8 @@ spec:
           memory: 256Mi
           cpu: 50m
       env:
+        - name: PARAM_ARTIFACT_DIR
+          value: /var/workdir/release
         - name: RESULT_RESULT
           value: $(results.result.path)
-      script: |
-        #!/usr/bin/env bash
-        set -eo pipefail
-
-        ARTIFACT_DIR="/var/workdir/release"
-        SHA256SUM_FILE="${ARTIFACT_DIR}/SHA256SUM"
-        README_FILE="${ARTIFACT_DIR}/README.md"
-        if [ ! -f "${SHA256SUM_FILE}" ]; then
-          echo "SHA256SUM not found: ${SHA256SUM_FILE}"
-          exit 1
-        fi
-        if [ ! -f "${README_FILE}" ]; then
-          echo "README.md not found: ${README_FILE}"
-          exit 1
-        fi
-        while read -r expected_digest expected_path; do
-          if [ -n "${expected_path}" ] && [ ! -f "${ARTIFACT_DIR}/${expected_path}" ]; then
-            echo "File listed in SHA256SUM not found: ${ARTIFACT_DIR}/${expected_path}"
-            exit 1
-          fi
-        done < "${SHA256SUM_FILE}"
-        echo -n "Success" > "${RESULT_RESULT}"
+      command: ["python3", "-m", "release_service_utils.tasks.internal.push_to_cspv2_task"]

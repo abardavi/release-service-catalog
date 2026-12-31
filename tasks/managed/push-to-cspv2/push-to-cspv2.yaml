@@ -39,43 +39,29 @@ spec:
       runAsUser: 1001
   steps:
     - name: run-internal-request
-      image: quay.io/konflux-ci/release-service-utils@sha256:17925cd6c631c3828966457099f117c894eb01983b8639920bf82b1a5e1841d0
+      image: >-
+        quay.io/redhat-user-workloads-stage/konflux-release-service-tenant/release-service-utils:on-pr-c9fefd8578d3e4110ac0f2cfed7e61abaa2f7962
       computeResources:
         limits:
           memory: 512Mi
         requests:
           memory: 512Mi
           cpu: 50m
-      script: |
-        #!/usr/bin/env bash
-        set -eo pipefail
-
-        TASK_LABEL="internal-services.appstudio.openshift.io/group-id"
-        TASK_ID=$(context.taskRun.uid)
-        PIPELINERUN_LABEL="internal-services.appstudio.openshift.io/pipelinerun-uid"
-
-        IR_RESULT_FILE=$(mktemp)
-        trap 'rm -f "${IR_RESULT_FILE}"' EXIT
-
-        internal-request --pipeline "push-to-cspv2" \
-            -p taskGitUrl="$(params.taskGitUrl)" \
-            -p taskGitRevision="$(params.taskGitRevision)" \
-            -p sourceDataArtifact="$(params.sourceDataArtifact)" \
-            -p orasOptions="$(params.orasOptions)" \
-            -l ${TASK_LABEL}="${TASK_ID}" \
-            -l ${PIPELINERUN_LABEL}="$(params.pipelineRunUid)" \
-            -t "$(params.requestTimeout)" \
-            --pipeline-timeout 0h30m0s \
-            --task-timeout 0h20m0s \
-            --finally-timeout 0h10m0s \
-            -s true \
-            | tee "${IR_RESULT_FILE}" || \
-            (grep "^\[" "${IR_RESULT_FILE}" | jq . && exit 1)
-
-        internalRequest=$(awk -F"'" '/created/ { print $2 }' "${IR_RESULT_FILE}")
-        echo "done (${internalRequest})"
-
-        results=$(kubectl get internalrequest "${internalRequest}" -o=jsonpath='{.status.results}')
-        pushResult=$(echo "${results}" | jq -r '.result')
-        echo "Push result: ${pushResult}"
-        echo -n "${pushResult}" > "$(results.pushResult.path)"
+      env:
+        - name: PARAM_PIPELINERUN_UID
+          value: $(params.pipelineRunUid)
+        - name: PARAM_TASKRUN_UID
+          value: $(context.taskRun.uid)
+        - name: PARAM_TASK_GIT_URL
+          value: $(params.taskGitUrl)
+        - name: PARAM_TASK_GIT_REVISION
+          value: $(params.taskGitRevision)
+        - name: PARAM_REQUEST_TIMEOUT
+          value: $(params.requestTimeout)
+        - name: PARAM_SOURCE_DATA_ARTIFACT
+          value: $(params.sourceDataArtifact)
+        - name: PARAM_ORAS_OPTIONS
+          value: $(params.orasOptions)
+        - name: RESULT_PUSH_RESULT
+          value: $(results.pushResult.path)
+      command: ["python3", "-m", "release_service_utils.tasks.managed.push_to_cspv2"]
